@@ -1,0 +1,32 @@
+# AWS Amplify Hosting — Next.js 16
+# Connect repo branch `main` in the Amplify Console. Set env vars in the
+# Console (never commit secrets). Self-hosted Supabase on EC2:
+#   SUPABASE_INTERNAL_URL=http://<EC2_IP>:8000
+#   NEXT_PUBLIC_SUPABASE_URL=https://<amplify-app>/supabase
+#   NEXT_PUBLIC_SUPABASE_ANON_KEY=<from EC2 /opt/healthtech-supabase/.env>
+#   SUPABASE_SERVICE_ROLE_KEY=<from the same .env>
+#   NEXT_PUBLIC_AUTH_*_ENABLED
+# See infra/aws/README.md.
+
+version: 1
+frontend:
+  phases:
+    preBuild:
+      commands:
+        - npm ci
+    build:
+      commands:
+        # Amplify exposes console env vars at build time but NOT to the SSR
+        # runtime (Lambda). Write the server-only vars into .env.production so
+        # Next.js loads them at runtime. NEXT_PUBLIC_* are inlined at build and
+        # don't need to be here.
+        - env | grep -E '^(SUPABASE_SERVICE_ROLE_KEY|SUPABASE_INTERNAL_URL)=' >> .env.production || true
+        - npm run build
+  artifacts:
+    baseDirectory: .next
+    files:
+      - "**/*"
+  cache:
+    paths:
+      - node_modules/**/*
+      - .next/cache/**/*

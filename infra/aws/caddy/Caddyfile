@@ -1,0 +1,8 @@
+# Point a domain at the EC2 Elastic IP, then:
+#   sudo cp Caddyfile /etc/caddy/Caddyfile && sudo systemctl reload caddy
+#
+# Until you have a domain, use the API gateway directly on :8000 (HTTP only).
+
+api.yourdomain.example {
+  reverse_proxy localhost:8000
+}

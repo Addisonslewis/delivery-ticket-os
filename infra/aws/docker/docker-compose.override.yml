@@ -1,0 +1,96 @@
+# Trimmed stack for Delivery Ticket OS (v1 — no document storage,
+# no AI). Upstream's gateway is now Envoy (service key `api-gw`, aliased as
+# both `envoy` and `kong` on the internal network — the old "kong" name in
+# app config/env still resolves fine). It normally waits on Studio being
+# healthy; we don't run Studio, so that edge is overridden away. Bring the
+# stack up with:
+#   docker compose -f docker-compose.yml -f docker-compose.override.yml up -d db meta auth rest api-gw
+
+name: supabase
+
+services:
+  api-gw:
+    depends_on: !override {}
+    logging:
+      driver: awslogs
+      options:
+        awslogs-region: us-west-2
+        awslogs-group: /healthtech/supabase
+        awslogs-create-group: "true"
+        awslogs-stream: api-gw
+
+  # pgaudit ships preloaded in the Supabase postgres image but its GUCs are
+  # superuser-only — the app-facing `postgres` role here is deliberately
+  # not a real superuser, so `ALTER SYSTEM SET pgaudit.log = ...` fails
+  # with a permission error. Passing it on the command line at process
+  # startup sidesteps that (it's not a runtime ALTER SYSTEM, just how the
+  # process is launched). read+write+ddl+role covers PHI access
+  # auditing without also logging every catalog lookup.
+  #
+  # Dropped the upstream `log_min_messages=fatal` override here — it was
+  # there to silence Realtime's polling queries, but we don't run Realtime
+  # in this stack (disabled below), and it was also silently swallowing
+  # pgaudit's own LOG-level audit lines (LOG ranks above WARNING/ERROR in
+  # log_min_messages' ordering, so =fatal suppressed it entirely).
+  #
+  # logging: ships pgaudit's output (rides Postgres's own stdout/stderr)
+  # to CloudWatch Logs via Docker's native awslogs driver — no separate
+  # agent needed, uses the EC2 instance's IAM role automatically.
+  db:
+    command:
+      [
+        "postgres",
+        "-c",
+        "config_file=/etc/postgresql/postgresql.conf",
+        "-c",
+        "pgaudit.log=read,write,ddl,role",
+        "-c",
+        "pgaudit.log_catalog=off"
+      ]
+    logging:
+      driver: awslogs
+      options:
+        awslogs-region: us-west-2
+        awslogs-group: /healthtech/supabase
+        awslogs-create-group: "true"
+        awslogs-stream: db
+
+  auth:
+    logging:
+      driver: awslogs
+      options:
+        awslogs-region: us-west-2
+        awslogs-group: /healthtech/supabase
+        awslogs-create-group: "true"
+        awslogs-stream: auth
+
+  rest:
+    logging:
+      driver: awslogs
+      options:
+        awslogs-region: us-west-2
+        awslogs-group: /healthtech/supabase
+        awslogs-create-group: "true"
+        awslogs-stream: rest
+
+  meta:
+    logging:
+      driver: awslogs
+      options:
+        awslogs-region: us-west-2
+        awslogs-group: /healthtech/supabase
+        awslogs-create-group: "true"
+        awslogs-stream: meta
+
+  studio:
+    profiles: ["disabled"]
+  storage:
+    profiles: ["disabled"]
+  imgproxy:
+    profiles: ["disabled"]
+  realtime:
+    profiles: ["disabled"]
+  functions:
+    profiles: ["disabled"]
+  supavisor:
+    profiles: ["disabled"]
